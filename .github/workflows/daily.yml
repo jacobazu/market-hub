@@ -29,18 +29,23 @@ jobs:
       - run: pytest
       - run: python prices.py
       - run: python fred.py
+        continue-on-error: true  # the page still builds without this part
       - run: python events.py --calendar
+        continue-on-error: true  # the page still builds without this part
       - run: python cards.py
       - run: python state.py
       - run: python risk.py
       - run: python macro.py
+        continue-on-error: true  # the page still builds without this part
       - run: python events.py
+        continue-on-error: true  # the page still builds without this part
       - run: python calls.py grade
+        continue-on-error: true  # the page still builds without this part
       - name: Save data and results
         run: |
           git config user.name jacobazu
           git config user.email jacobqazizada12@gmail.com
-          git add prices fred events results
+          for d in prices fred events results; do if [ -e "$d" ]; then git add "$d"; fi; done
           git diff --cached --quiet || git commit -m prices
           git pull --rebase && git push
       - run: python page.py
