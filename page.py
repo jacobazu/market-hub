@@ -1,20 +1,33 @@
-# builds docs/index.html from the latest saved cards and the prices
+# builds docs/index.html from the saved results and the data files
 import html
 from pathlib import Path
 
 import pandas as pd
 
 from cards import OUT as CARDS, load
+from macro import OUT as MACROS, macro_regime, market_regime, series as macro_series
 from markets import MARKETS, NAME_KIND, NAME_TICKER, NAME_WHAT
 from risk import OUT as RISKS, WIN, alignment, moves, signs
 from state import OUT as STATES
+from svg import DOWN, FAINT, GREY, INK, LINE, MARK, SOFT_DOWN, SOFT_UP, UP, lines, quad, scale, spark, strip
 
 HERE = Path(__file__).parent
 DOCS = HERE / "docs"
-
-INK, GREY, LINE, UP, DOWN, MARK = "#1c1917", "#78716c", "#e7e5e4", "#2f7d4f", "#b3412e", "#c2410c"
+REPO = "https://github.com/jacobazu/market-hub"
 FONT = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
 
+
+def latest(folder):
+    files = sorted(folder.glob("20*.csv"))
+    return pd.read_csv(files[-1]) if files else None
+
+
+def day(d):
+    d = pd.Timestamp(d)
+    return f"{d.day} {d:%b}"
+
+
+# moves and volatility
 
 def vol_word(p):
     if p >= 90:
@@ -29,28 +42,7 @@ def vol_word(p):
 
 
 def fmt_move(r, kind):
-    if kind == "yield":
-        return f"{r:+.1f} bp"
-    return f"{r * 100:+.2f}%"
-
-
-def spark(c, w=120, h=30):
-    c = c.iloc[-63:]
-    lo, hi = c.min(), c.max()
-    span = hi - lo or 1
-    pts = " ".join(f"{i * w / (len(c) - 1):.1f},{h - 2 - (v - lo) / span * (h - 4):.1f}" for i, v in enumerate(c))
-    col = UP if c.iloc[-1] >= c.iloc[0] else DOWN
-    return (f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
-            f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="1.4"/></svg>')
-
-
-def strip(p, w=110):
-    # 0 to 100 percentile, tick at today
-    x = p / 100 * w
-    return (f'<svg width="{w}" height="14" viewBox="0 0 {w} 14">'
-            f'<rect x="0" y="5" width="{w}" height="4" fill="{LINE}"/>'
-            f'<rect x="{w * 0.9:.1f}" y="5" width="{w * 0.1:.1f}" height="4" fill="#f3d9cc"/>'
-            f'<rect x="{x - 1.5:.1f}" y="1" width="3" height="12" fill="{MARK}"/></svg>')
+    return f"{r:+.1f} bp" if kind == "yield" else f"{r * 100:+.2f}%"
 
 
 def move_cell(row, h, kind):
@@ -61,7 +53,7 @@ def move_cell(row, h, kind):
             f'<span class="sub">{x:.1f}x typical</span></td>')
 
 
-def row_html(row):
+def card_row(row):
     # by name: older saved days may use other tickers for the same market
     name = row["market"]
     kind = NAME_KIND[name]
@@ -75,7 +67,7 @@ def row_html(row):
             iv += f'<span class="sub">VIX / VIX3M {row["vix_vix3m"]:.2f}</span>'
     high = "" if name in ("VIX", "US 10 year yield") else f'{row["from_high"] * 100:.1f}%'
     return f"""<tr>
-<td class="name">{html.escape(row["market"])}<span class="sub">{html.escape(NAME_WHAT[name])}</span></td>
+<td class="name">{html.escape(name)}<span class="sub">{html.escape(NAME_WHAT[name])}</span></td>
 <td>{spark(c)}</td>
 {move_cell(row, "d", kind)}{move_cell(row, "w", kind)}{move_cell(row, "m", kind)}
 <td><span class="big">{row["rv21"]:.0f}{"" if kind == "yield" else "%"} <span class="vw">{vol_word(row["rv_p1y"])}</span></span>{strip(row["rv_p1y"])}
@@ -87,7 +79,20 @@ def row_html(row):
 </tr>"""
 
 
-CELL = {"up": "#dcefe2", "down": "#f6dcd6", "range": "#dde7f3", "breakout": "#e7e0f2", "transition": "#ffffff"}
+def moves_html(cards):
+    rows = "\n".join(card_row(r) for _, r in cards.iterrows())
+    return f"""<h2>Moves and volatility</h2>
+<div class="wrap"><table>
+<tr><th>Market</th><th>Last 3 months</th><th>1 day</th><th>1 week</th><th>1 month</th>
+<th>Realized vol, 21 days</th><th>Daily swings,<br>week vs month</th><th>From 200 day<br>average, in ATR</th>
+<th>From 1 year high</th><th>Implied minus<br>realized vol</th></tr>
+{rows}
+</table></div>"""
+
+
+# market state
+
+CELL = {"up": SOFT_UP, "down": SOFT_DOWN, "range": "#dde7f3", "breakout": "#e7e0f2", "transition": "#ffffff"}
 PLURAL = {"day": "days", "week": "weeks", "month": "months"}
 
 
@@ -115,16 +120,26 @@ def dir_cell(d):
     return f'<td style="color:{col}">{d.capitalize()}</td>'
 
 
-def grid(states):
+def state_html(states):
     out = []
-    for name, t, what, _ in MARKETS:
+    for name, _, what, _ in MARKETS:
         m = states[states.market == name].set_index("frame")
+        if m.empty:
+            continue
         out.append(f'<tr><td class="name">{html.escape(name)}<span class="sub">{html.escape(what)}</span></td>'
                    + "".join(dir_cell(m.loc[f, "direction"]) for f in ("day", "week", "month"))
                    + "".join(state_cell({**m.loc[f].to_dict(), "frame": f}) for f in ("day", "week", "month"))
                    + "</tr>")
-    return "\n".join(out)
+    return f"""<h2>Market state</h2>
+<div class="wrap"><table class="grid">
+<tr><th></th><th colspan="3">Direction</th><th colspan="3">Market type</th></tr>
+<tr><th>Market</th><th>Daily bars</th><th>Weekly bars</th><th>Monthly bars</th>
+<th>Daily bars</th><th>Weekly bars</th><th>Monthly bars</th></tr>
+{"".join(out)}
+</table></div>"""
 
+
+# risk trends
 
 def dir_word(z):
     return "risk-on" if z >= 0.5 else "risk-off" if z <= -0.5 else "neutral"
@@ -134,11 +149,7 @@ def tie_word(c):
     return "aligned" if c >= 0.6 else "partly aligned" if c >= 0.3 else "decoupled"
 
 
-def scale(v, lo, hi, w):
-    return (min(max(v, lo), hi) - lo) / (hi - lo) * w
-
-
-def line(al, w=420, h=90):
+def align_line(al, w=420, h=90):
     al = al.iloc[-252:]
     pts = " ".join(f"{i * w / (len(al) - 1):.1f},{h - scale(v, 0, 0.8, h):.1f}" for i, v in enumerate(al))
     grid = "".join(f'<line x1="0" x2="{w}" y1="{h - scale(g, 0, 0.8, h):.1f}" y2="{h - scale(g, 0, 0.8, h):.1f}" '
@@ -152,12 +163,12 @@ def line(al, w=420, h=90):
 def dir_strip(g, w=300):
     # -2 to +2, one tick per horizon
     ticks = ""
-    for k, lab, col in (("dir_20d", "20 days", GREY), ("dir_5d", "5 days", INK), ("dir_1d", "1 day", MARK)):
+    for k, col in (("dir_20d", GREY), ("dir_5d", INK), ("dir_1d", MARK)):
         x = scale(g[k], -2, 2, w)
         ticks += f'<rect x="{x - 1.5:.1f}" y="4" width="3" height="16" fill="{col}"/>'
     return (f'<svg width="{w}" height="24" viewBox="0 0 {w} 24">'
-            f'<rect x="0" y="10" width="{w / 2}" height="4" fill="#f6dcd6"/>'
-            f'<rect x="{w / 2}" y="10" width="{w / 2}" height="4" fill="#dcefe2"/>'
+            f'<rect x="0" y="10" width="{w / 2}" height="4" fill="{SOFT_DOWN}"/>'
+            f'<rect x="{w / 2}" y="10" width="{w / 2}" height="4" fill="{SOFT_UP}"/>'
             f'<line x1="{w / 2}" x2="{w / 2}" y1="6" y2="18" stroke="{GREY}"/>{ticks}</svg>')
 
 
@@ -170,7 +181,9 @@ def tie_bar(c, w=160):
 
 
 def risk_html():
-    r = pd.read_csv(sorted(RISKS.glob("*.csv"))[-1])
+    r = latest(RISKS)
+    if r is None:
+        return ""
     g = r.iloc[0]
     m = moves()
     al = alignment((m * signs(m)).iloc[WIN:])
@@ -186,10 +199,10 @@ def risk_html():
                  f'<td class="sub2">{tie_word(x["with_rest"])}</td>'
                  f'<td class="num" style="color:{col}">{z:+.1f}</td></tr>')
     return f"""<h2>Risk trends</h2>
-<div class="risk">
+<div class="row">
 <div><p class="lab">Alignment, 60 days</p>
 <span class="big">{a:.2f} <span class="vw">{word}, percentile {g["alignment_p"]:.0f} of the past year</span></span>
-{line(al)}
+{align_line(al)}
 <span class="sub">Average correlation of all pairs over the past year. 20 days: {g["alignment_20"]:.2f}</span></div>
 <div><p class="lab">Direction</p>
 <span class="big">{dir_word(g["dir_5d"]).capitalize()} <span class="vw">5 days {g["dir_5d"]:+.2f}</span></span>
@@ -205,20 +218,104 @@ def risk_html():
 </div>"""
 
 
-def main():
-    f = sorted(CARDS.glob("*.csv"))[-1]
-    cards = pd.read_csv(f)
-    asof = pd.Timestamp(f.stem)
-    rows = "\n".join(row_html(r) for _, r in cards.iterrows())
-    states = pd.read_csv(sorted(STATES.glob("*.csv"))[-1])
-    page = f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Market hub</title>
-<style>
+# regime and what's priced
+
+def regime_html(mac):
+    if mac is None:
+        return ""
+    rows = mac.set_index("name")
+    mr, kr = macro_regime(), market_regime()
+    trail_m = mr.iloc[-12:]
+    trail_k = kr.iloc[::-5].iloc[:13].iloc[::-1]  # weekly points, last 3 months
+
+    def block(key, trail, title, sub):
+        r = rows.loc[key]
+        return (f'<div><p class="lab">{title}</p><span class="big">{r["regime"]} '
+                f'<span class="vw">growth {r["growth"]:+.1f}, inflation {r["inflation"]:+.1f}</span></span>'
+                f'{quad(trail)}<span class="sub">{sub}</span></div>')
+
+    month = pd.Timestamp(rows.loc["Regime, macro", "date"])
+    return f"""<h2>Regime</h2>
+<div class="row">
+{block("Regime, macro", trail_m, "From the economy",
+       f"industry and jobs against core CPI, to {month:%b %Y}, last 12 months")}
+{block("Regime, market", trail_k, "From markets",
+       "stocks against Treasuries, 10 year breakeven, last 3 months")}
+</div>"""
+
+
+def fmt_val(v, unit):
+    if unit == "%":
+        return f"{v:.2f}%"
+    if unit == "bp":
+        return f"{v:+.0f} bp"
+    if unit == "$bn":
+        return f"${v / 1000:.2f}tn"
+    return f"{v:+.2f}"
+
+
+def fmt_chg(v, unit):
+    if pd.isna(v):
+        return ""
+    if unit == "%":
+        return f"{v * 100:+.0f} bp"
+    if unit == "bp":
+        return f"{v:+.0f} bp"
+    if unit == "$bn":
+        return f"{v:+,.0f}bn"
+    return f"{v:+.2f}"
+
+
+def priced_html(mac, asof):
+    if mac is None:
+        return ""
+    rows = mac.set_index("name")
+    s = macro_series()
+
+    def val(name):
+        r = rows.loc[name]
+        return fmt_val(r["value"], r["unit"])
+
+    def panel(title, head, show, zero=False, note=""):
+        r = rows.loc[head]
+        when = "" if (asof - pd.Timestamp(r["date"])).days <= 4 else f", {day(r['date'])}"
+        pct = "" if pd.isna(r["pct_3y"]) else f", percentile 3 years {r['pct_3y']:.0f}"
+        cols = [INK, FAINT]
+        legend = " and ".join(f'<span style="color:{c}">{n.lower()}</span>' for n, c in zip(show, cols)) \
+            if len(show) > 1 else ""
+        return (f'<div class="panel"><p class="lab">{title}</p>'
+                f'<span class="big">{val(head)} <span class="vw">{head.lower()}</span></span>'
+                f'<span class="sub">1 month {fmt_chg(r["chg_1m"], r["unit"])}{pct}{when}</span>'
+                f'{lines([s[n][0] for n in show], cols, zero=zero)}'
+                f'<span class="sub">{legend}</span><span class="sub">{note}</span></div>')
+
+    c = rows
+    panels = [
+        panel("Fed path", "2 year minus fed funds", ["2 year", "Fed funds"],
+              note=f"3 month bill minus fed funds {val('3 month minus fed funds')}"),
+        panel("Curve", "10 year minus 2 year", ["10 year minus 2 year", "10 year minus 3 month"], zero=True),
+        panel("Inflation priced", "10 year breakeven", ["10 year breakeven", "5 year, 5 years ahead inflation"]),
+        panel("Real yield", "10 year real yield", ["10 year real yield"]),
+        panel("Credit", "High yield spread", ["High yield spread"], note="3 years of history on FRED"),
+        panel("Financial conditions", "Financial conditions", ["Financial conditions"], zero=True,
+              note=f"risk {c.loc['Conditions, risk', 'value']:+.2f}, credit {c.loc['Conditions, credit', 'value']:+.2f}, "
+                   f"leverage {c.loc['Conditions, leverage', 'value']:+.2f}. Above 0 is tighter than average"),
+        panel("Liquidity", "Liquidity", ["Liquidity"],
+              note="Fed balance sheet less the Treasury account and reverse repo"),
+        panel("Stocks and bonds", "Stocks with bonds, 63 days", ["Stocks with bonds, 63 days"], zero=True,
+              note="below 0: bonds rise when stocks fall"),
+        panel("Dollar and stocks", "Dollar with stocks, 60 days", ["Dollar with stocks, 60 days"], zero=True,
+              note="below 0: the dollar rises when stocks fall"),
+    ]
+    return f'<h2>What is priced</h2>\n<div class="panels">{"".join(panels)}</div>'
+
+
+CSS = f"""
 body {{ margin: 0; color: {INK}; font: 14px/1.5 {FONT}; background: #fff; }}
 main {{ padding: 20px 24px 40px; max-width: 1400px; }}
 h1 {{ font-weight: 600; font-size: 24px; margin: 0; }}
+h2 {{ font-weight: 600; font-size: 18px; margin: 32px 0 8px; }}
+a {{ color: {INK}; }}
 .asof {{ color: {GREY}; margin: 2px 0 20px; }}
 .wrap {{ overflow-x: auto; }}
 table {{ border-collapse: collapse; min-width: 1150px; }}
@@ -229,46 +326,54 @@ td {{ padding: 10px 12px 10px 0; border-bottom: 1px solid {LINE}; vertical-align
 .sub {{ display: block; white-space: nowrap; color: {GREY}; font-size: 12px; font-weight: 400; }}
 .vw {{ font-size: 13px; color: {GREY}; }}
 .num {{ font-variant-numeric: tabular-nums; }}
-h2 {{ font-weight: 600; font-size: 18px; margin: 28px 0 6px; }}
 table.grid {{ min-width: 900px; }}
 table.grid td {{ padding: 8px 10px; border: 2px solid #fff; border-bottom: 1px solid {LINE}; }}
 table.grid th {{ padding: 6px 10px; }}
 .st {{ display: block; }}
 .tr .st {{ color: {GREY}; font-style: italic; }}
-.risk {{ display: flex; flex-wrap: wrap; gap: 16px 48px; }}
+.row {{ display: flex; flex-wrap: wrap; gap: 16px 48px; }}
+.panels {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 22px 32px; }}
 .lab {{ color: {GREY}; margin: 0 0 2px; }}
+.panel .sub {{ white-space: normal; }}
 .sub2 {{ color: {GREY}; font-size: 12px; }}
-table.ties {{ min-width: 0; }}
-table.ties td {{ padding: 4px 10px 4px 0; vertical-align: middle; }}
-table.ties th {{ padding: 4px 10px 4px 0; }}
-footer {{ color: {GREY}; font-size: 12px; margin-top: 18px; max-width: 760px; }}
-</style></head><body><main>
-<h1>Market hub</h1>
-<p class="asof">Work in progress. Data as of {asof:%a} {asof.day} {asof:%b %Y} close.</p>
-{risk_html()}
-<h2>Market state</h2>
-<div class="wrap"><table class="grid">
-<tr><th></th><th colspan="3">Direction</th><th colspan="3">Market type</th></tr>
-<tr><th>Market</th><th>Daily bars</th><th>Weekly bars</th><th>Monthly bars</th>
-<th>Daily bars</th><th>Weekly bars</th><th>Monthly bars</th></tr>
-{grid(states)}
-</table></div>
-<h2>Moves and volatility</h2>
-<div class="wrap"><table>
-<tr><th>Market</th><th>Last 3 months</th><th>1 day</th><th>1 week</th><th>1 month</th>
-<th>Realized vol, 21 days</th><th>Daily swings,<br>week vs month</th><th>From 200 day<br>average, in ATR</th>
-<th>From 1 year high</th><th>Implied minus<br>realized vol</th></tr>
-{rows}
-</table></div>
-<footer>Risk trends: eight markets, each turned so up means risk-on (dollar flipped, yields follow their link
-to equities), rules in RULES.md. Market state uses finished bars only, rules in
-<a href="https://github.com/jacobazu/market-hub/blob/main/RULES.md">RULES.md</a>.
-Typical move is the median move of that length over the past year; bold when bigger than 80% of them.
-Vol is a year's worth, yields in basis points. The strip is its percentile over the past year.
-Prices from Yahoo Finance.</footer>
+table.ties, table.small {{ min-width: 0; }}
+table.ties td, table.small td {{ padding: 4px 12px 4px 0; vertical-align: middle; }}
+table.ties th, table.small th {{ padding: 4px 12px 4px 0; }}
+footer {{ color: {GREY}; font-size: 12px; margin-top: 24px; max-width: 760px; }}
+"""
+
+
+def page(title, body):
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>{CSS}</style></head><body><main>
+{body}
 </main></body></html>"""
+
+
+def main():
+    f = sorted(CARDS.glob("20*.csv"))[-1]
+    cards = pd.read_csv(f)
+    asof = pd.Timestamp(f.stem)
+    states = latest(STATES)
+    mac = latest(MACROS)
+    body = f"""<h1>Market hub</h1>
+<p class="asof">Work in progress. Data as of {asof:%a} {asof.day} {asof:%b %Y} close.
+<a href="{REPO}/blob/main/RULES.md">Rules</a></p>
+{risk_html()}
+{regime_html(mac)}
+{state_html(states)}
+{moves_html(cards)}
+{priced_html(mac, asof)}
+<footer>Risk trends: eight markets, each turned so up means risk-on (dollar flipped, yields follow their link
+to equities). Market state uses finished bars only. Typical move is the median move of that length over the past
+year; bold when bigger than 80% of them. Vol is a year's worth, yields in basis points. The strip is its percentile
+over the past year. Regime: growth and inflation, each as how much it sped up against its own history.
+Prices from Yahoo Finance. Rates, inflation, credit, conditions and liquidity from FRED.</footer>"""
     DOCS.mkdir(exist_ok=True)
-    (DOCS / "index.html").write_text(page, encoding="utf-8")
+    (DOCS / "index.html").write_text(page("Market hub", body), encoding="utf-8")
     print("page for", f.stem)
 
 

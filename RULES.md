@@ -60,3 +60,19 @@ Each day's numbers are saved in `results/risk/` and not changed afterwards.
 
 Carry trade from US listed funds: the Australian dollar fund (FXA) over the yen fund (FXY). They close with the
 others and have no futures rolls. Everything else stays as above.
+
+# Regime rules
+
+## 5 Dec 2026
+
+Two readings of growth and inflation, each a point on a square: growth across, inflation up.
+Goldilocks (growth up, inflation down), reflation (both up), stagflation (growth down, inflation up),
+deflation (both down).
+
+- From the economy, monthly: growth is how much the yearly growth of industrial production and of payrolls
+  sped up over 3 months, each divided by the spread of that number over the past 10 years, averaged.
+  Inflation is the same for core CPI. The last month all three have.
+- From markets, daily: growth is the 63 day log return of the S&P 500 minus that of the long Treasury fund (TLT),
+  inflation the 63 day change in the 10 year breakeven, each divided by its spread over the past 3 years.
+
+Each day's numbers are saved in `results/macro/` and not changed afterwards.
