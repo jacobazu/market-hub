@@ -55,3 +55,8 @@ commodities (DBC), dollar, 10 year yield. Daily moves on days all eight have a c
   shown as its percentile among the past 252 days.
 
 Each day's numbers are saved in `results/risk/` and not changed afterwards.
+
+## 5 Dec 2026, change
+
+Carry trade from US listed funds: the Australian dollar fund (FXA) over the yen fund (FXY). They close with the
+others and have no futures rolls. Everything else stays as above.

@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
-from markets import EXTRA, MARKETS, START, fname
+from markets import START, base_tickers, fname
 
 OUT = Path(__file__).parent / "prices"
 
@@ -26,7 +26,7 @@ def pull(ticker):
 
 def main():
     OUT.mkdir(exist_ok=True)
-    tickers = [m[1] for m in MARKETS] + EXTRA
+    tickers = base_tickers()
     bad = []
     for t in tickers:
         try:

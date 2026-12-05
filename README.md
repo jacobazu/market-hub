@@ -1,15 +1,15 @@
 # Market hub (WIP)
 
-A daily read of 14 markets across equities, bonds, commodities and currencies: how big each move is next to a
-normal one, how high volatility is against its own history, and whether daily swings are widening or narrowing.
+A daily read of 14 markets across equities, bonds, commodities and currencies, made after the US close.
 
 Page: https://jacobazu.github.io/market-hub/
 
-- Typical move: the median move of the same length (1 day, 1 week, 1 month) over the past year.
-- Realized vol: 21 days, close to close, as a percentile of the past 3 months, 1 year and 3 years.
-- Swings: average true range over 5 days divided by the same over 21 days.
+- Risk trends: how much eight markets move together (average pair correlation over 60 days), whether the shared
+  move is risk-on or risk-off, and how unusual today's moves are together.
+- Market state: direction and type (range, breakout, trend, transition) on daily, weekly and monthly bars.
+- Moves and volatility: each move next to a typical one (the median move of that length over the past year),
+  realized vol against its own history, and daily swings this week against this month.
 
-The numbers for each day are saved in `results/cards/` and not changed afterwards. Prices from Yahoo Finance,
-pulled after the US close by GitHub Actions.
-
-Next: a market state grid (range, breakout, trend) and a cross-asset risk-on/off panel.
+Rules for the labels and the risk numbers: [RULES.md](RULES.md). Each day's numbers are saved in `results/` and
+not changed afterwards. Prices from Yahoo Finance. All markets close at the US close: funds stand in for currency
+rates and front futures.

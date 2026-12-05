@@ -15,11 +15,7 @@ WIN, YEAR = 60, 252
 def moves():
     cols = {}
     for name, t, _ in RISK:
-        if "/" in t:
-            a, b = t.split("/")
-            c = (load(a)["Close"] / load(b)["Close"]).dropna()
-        else:
-            c = load(t)["Close"]
+        c = load(t)["Close"]
         cols[name] = c.diff() * 100 if t == "^TNX" else c.pct_change()
     return pd.DataFrame(cols).dropna()  # days all eight have a close
 

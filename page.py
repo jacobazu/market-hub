@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 from cards import OUT as CARDS, load
-from markets import MARKETS
+from markets import MARKETS, NAME_KIND, NAME_TICKER, NAME_WHAT
 from risk import OUT as RISKS, WIN, alignment, moves, signs
 from state import OUT as STATES
 
@@ -14,8 +14,6 @@ DOCS = HERE / "docs"
 
 INK, GREY, LINE, UP, DOWN, MARK = "#1c1917", "#78716c", "#e7e5e4", "#2f7d4f", "#b3412e", "#c2410c"
 FONT = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
-KIND = {t: k for _, t, _, k in MARKETS}
-WHAT = {t: w for _, t, w, _ in MARKETS}
 
 
 def vol_word(p):
@@ -64,8 +62,10 @@ def move_cell(row, h, kind):
 
 
 def row_html(row):
-    t, kind = row["ticker"], KIND[row["ticker"]]
-    c = load(t)["Close"]
+    # by name: older saved days may use other tickers for the same market
+    name = row["market"]
+    kind = NAME_KIND[name]
+    c = load(NAME_TICKER[name])["Close"]
     sw = row["swings"]
     sw_word = "narrowing" if sw < 0.8 else "widening" if sw > 1.25 else "steady"
     iv = ""
@@ -73,9 +73,9 @@ def row_html(row):
         iv = f'{row["iv_minus_rv"]:+.1f}'
         if pd.notna(row.get("vix_vix3m")):
             iv += f'<span class="sub">VIX / VIX3M {row["vix_vix3m"]:.2f}</span>'
-    high = "" if t in ("^VIX", "^TNX") else f'{row["from_high"] * 100:.1f}%'
+    high = "" if name in ("VIX", "US 10 year yield") else f'{row["from_high"] * 100:.1f}%'
     return f"""<tr>
-<td class="name">{html.escape(row["market"])}<span class="sub">{html.escape(WHAT[t])}</span></td>
+<td class="name">{html.escape(row["market"])}<span class="sub">{html.escape(NAME_WHAT[name])}</span></td>
 <td>{spark(c)}</td>
 {move_cell(row, "d", kind)}{move_cell(row, "w", kind)}{move_cell(row, "m", kind)}
 <td><span class="big">{row["rv21"]:.0f}{"" if kind == "yield" else "%"} <span class="vw">{vol_word(row["rv_p1y"])}</span></span>{strip(row["rv_p1y"])}
@@ -118,7 +118,7 @@ def dir_cell(d):
 def grid(states):
     out = []
     for name, t, what, _ in MARKETS:
-        m = states[states.ticker == t].set_index("frame")
+        m = states[states.market == name].set_index("frame")
         out.append(f'<tr><td class="name">{html.escape(name)}<span class="sub">{html.escape(what)}</span></td>'
                    + "".join(dir_cell(m.loc[f, "direction"]) for f in ("day", "week", "month"))
                    + "".join(state_cell({**m.loc[f].to_dict(), "frame": f}) for f in ("day", "week", "month"))

@@ -13,6 +13,12 @@ YEAR = 252
 
 
 def load(ticker):
+    if "/" in ticker:  # one fund over another
+        a, b = (load(t) for t in ticker.split("/"))
+        a, b = a.align(b, join="inner")
+        # widest range the pair could have had that day
+        return pd.DataFrame({"Open": a.Open / b.Open, "High": a.High / b.Low,
+                             "Low": a.Low / b.High, "Close": a.Close / b.Close}).dropna()
     return pd.read_csv(PRICES / fname(ticker), index_col="date", parse_dates=True)
 
 
