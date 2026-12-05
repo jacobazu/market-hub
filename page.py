@@ -1,0 +1,131 @@
+# builds docs/index.html from the latest saved cards and the prices
+import html
+from pathlib import Path
+
+import pandas as pd
+
+from cards import OUT as CARDS, load
+from markets import MARKETS
+
+HERE = Path(__file__).parent
+DOCS = HERE / "docs"
+
+INK, GREY, LINE, UP, DOWN, MARK = "#1c1917", "#78716c", "#e7e5e4", "#2f7d4f", "#b3412e", "#c2410c"
+FONT = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+KIND = {t: k for _, t, _, k in MARKETS}
+WHAT = {t: w for _, t, w, _ in MARKETS}
+
+
+def vol_word(p):
+    if p >= 90:
+        return "very high"
+    if p >= 70:
+        return "high"
+    if p <= 10:
+        return "very low"
+    if p <= 30:
+        return "low"
+    return "normal"
+
+
+def fmt_move(r, kind):
+    if kind == "yield":
+        return f"{r:+.1f} bp"
+    return f"{r * 100:+.2f}%"
+
+
+def spark(c, w=120, h=30):
+    c = c.iloc[-63:]
+    lo, hi = c.min(), c.max()
+    span = hi - lo or 1
+    pts = " ".join(f"{i * w / (len(c) - 1):.1f},{h - 2 - (v - lo) / span * (h - 4):.1f}" for i, v in enumerate(c))
+    col = UP if c.iloc[-1] >= c.iloc[0] else DOWN
+    return (f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+            f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="1.4"/></svg>')
+
+
+def strip(p, w=110):
+    # 0 to 100 percentile, tick at today
+    x = p / 100 * w
+    return (f'<svg width="{w}" height="14" viewBox="0 0 {w} 14">'
+            f'<rect x="0" y="5" width="{w}" height="4" fill="{LINE}"/>'
+            f'<rect x="{w * 0.9:.1f}" y="5" width="{w * 0.1:.1f}" height="4" fill="#f3d9cc"/>'
+            f'<rect x="{x - 1.5:.1f}" y="1" width="3" height="12" fill="{MARK}"/></svg>')
+
+
+def move_cell(row, h, kind):
+    r, x, p = row[f"r_{h}"], row[f"x_{h}"], row[f"p_{h}"]
+    col = UP if r > 0 else DOWN if r < 0 else INK
+    w = "600" if p >= 80 else "400"  # bold when bigger than usual
+    return (f'<td><span class="big" style="color:{col};font-weight:{w}">{fmt_move(r, kind)}</span>'
+            f'<span class="sub">{x:.1f}x typical</span></td>')
+
+
+def row_html(row):
+    t, kind = row["ticker"], KIND[row["ticker"]]
+    c = load(t)["Close"]
+    sw = row["swings"]
+    sw_word = "narrowing" if sw < 0.8 else "widening" if sw > 1.25 else "steady"
+    iv = ""
+    if pd.notna(row.get("iv_minus_rv")):
+        iv = f'{row["iv_minus_rv"]:+.1f}'
+        if pd.notna(row.get("vix_vix3m")):
+            iv += f'<span class="sub">VIX / VIX3M {row["vix_vix3m"]:.2f}</span>'
+    high = "" if t in ("^VIX", "^TNX") else f'{row["from_high"] * 100:.1f}%'
+    return f"""<tr>
+<td class="name">{html.escape(row["market"])}<span class="sub">{html.escape(WHAT[t])}</span></td>
+<td>{spark(c)}</td>
+{move_cell(row, "d", kind)}{move_cell(row, "w", kind)}{move_cell(row, "m", kind)}
+<td><span class="big">{row["rv21"]:.0f}{"" if kind == "yield" else "%"} <span class="vw">{vol_word(row["rv_p1y"])}</span></span>{strip(row["rv_p1y"])}
+<span class="sub">percentile: year {row["rv_p1y"]:.0f}, 3 months {row["rv_p3m"]:.0f}, 3 years {row["rv_p3y"]:.0f}</span></td>
+<td><span class="big">{sw:.2f}x</span><span class="sub">{sw_word}</span></td>
+<td class="num">{row["from200"]:+.1f}</td>
+<td class="num">{high}</td>
+<td class="num">{iv}</td>
+</tr>"""
+
+
+def main():
+    f = sorted(CARDS.glob("*.csv"))[-1]
+    cards = pd.read_csv(f)
+    asof = pd.Timestamp(f.stem)
+    rows = "\n".join(row_html(r) for _, r in cards.iterrows())
+    page = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market hub</title>
+<style>
+body {{ margin: 0; color: {INK}; font: 14px/1.5 {FONT}; background: #fff; }}
+main {{ padding: 20px 24px 40px; max-width: 1400px; }}
+h1 {{ font-weight: 600; font-size: 24px; margin: 0; }}
+.asof {{ color: {GREY}; margin: 2px 0 20px; }}
+.wrap {{ overflow-x: auto; }}
+table {{ border-collapse: collapse; min-width: 1150px; }}
+th {{ text-align: left; font-weight: 500; color: {GREY}; padding: 6px 12px 6px 0; border-bottom: 1px solid {LINE}; vertical-align: bottom; }}
+td {{ padding: 10px 12px 10px 0; border-bottom: 1px solid {LINE}; vertical-align: top; }}
+.name {{ font-weight: 600; min-width: 170px; }}
+.big {{ display: block; font-size: 17px; }}
+.sub {{ display: block; white-space: nowrap; color: {GREY}; font-size: 12px; font-weight: 400; }}
+.vw {{ font-size: 13px; color: {GREY}; }}
+.num {{ font-variant-numeric: tabular-nums; }}
+footer {{ color: {GREY}; font-size: 12px; margin-top: 18px; max-width: 760px; }}
+</style></head><body><main>
+<h1>Market hub</h1>
+<p class="asof">Work in progress. Data as of {asof:%a} {asof.day} {asof:%b %Y} close.</p>
+<div class="wrap"><table>
+<tr><th>Market</th><th>Last 3 months</th><th>1 day</th><th>1 week</th><th>1 month</th>
+<th>Realized vol, 21 days</th><th>Daily swings,<br>week vs month</th><th>From 200 day<br>average, in ATR</th>
+<th>From 1 year high</th><th>Implied minus<br>realized vol</th></tr>
+{rows}
+</table></div>
+<footer>Typical move is the median move of that length over the past year; bold when bigger than 80% of them.
+Vol is a year's worth, yields in basis points. The strip is its percentile over the past year.
+Prices from Yahoo Finance.</footer>
+</main></body></html>"""
+    DOCS.mkdir(exist_ok=True)
+    (DOCS / "index.html").write_text(page, encoding="utf-8")
+    print("page for", f.stem)
+
+
+if __name__ == "__main__":
+    main()
