@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from calls import CALLS, GRADED, READS
 from cards import OUT as CARDS, load
 from events import OUT as EVENTS
 from macro import OUT as MACROS, macro_regime, market_regime, series as macro_series
@@ -371,7 +372,100 @@ def events_html(asof):
             f'<th colspan="2">US 10 year yield</th></tr>{rows}</table>')
     return f"""<h2>Event risk</h2>
 <div class="row"><div>{ahead}<span class="sub">Usual move: median absolute move on that kind of day over the past 3 years.</span></div>
-<div>{back}<span class="sub">Bar: the move against the usual one on that kind of day (line), up to 3x.</span></div></div>"""
+<div>{back}<span class="sub">Bar: the move against the usual one on that kind of day (line), up to 3x.</span></div>
+{read_events(asof)}</div>"""
+
+
+# the daily read and the calls
+
+def text(t):
+    return "<br>".join(html.escape(x) for x in str(t).strip().split("\n"))
+
+
+def when(ts):
+    t = pd.Timestamp(ts)
+    return f"{t:%a} {t.day} {t:%b} {t:%H:%M}"
+
+
+def latest_read():
+    if not READS.exists():
+        return None
+    r = pd.read_csv(READS)
+    return r.iloc[-1] if len(r) else None
+
+
+def bottom_html():
+    r = latest_read()
+    if r is None or not str(r["bottom"]).strip():
+        return ""
+    return (f'<h2>Bottom line</h2><p class="read">{text(r["bottom"])}</p>'
+            f'<span class="sub">Written {when(r["made_at"])} New York</span>')
+
+
+def read_events(asof):
+    r = latest_read()
+    if r is None or pd.isna(r["events"]) or not str(r["events"]).strip():
+        return ""
+    if (asof - pd.Timestamp(r["made_at"]).tz_localize(None).normalize()).days > 4:
+        return ""
+    return f'<div><p class="lab">Written {when(r["made_at"])}</p><p class="read small">{text(r["events"])}</p></div>'
+
+
+def brier_bars(g):
+    # mean Brier score, lower is better
+    rows = ""
+    for lab, col in (("You", "brier"), ("Coin flip", None), ("Base rate", "brier_base"),
+                     ("After a week like this", "brier_persist")):
+        v = 0.25 if col is None else g[col].mean()
+        w = scale(v, 0, 0.5, 200)
+        fill = MARK if col == "brier" else FAINT
+        rows += (f'<tr><td>{lab}</td><td><svg width="200" height="12" viewBox="0 0 200 12">'
+                 f'<rect x="0" y="2" width="{w:.1f}" height="8" fill="{fill}"/></svg></td>'
+                 f'<td class="num">{v:.3f}</td></tr>')
+    return f'<table class="small"><tr><th>Brier score, lower is better</th><th></th><th></th></tr>{rows}</table>'
+
+
+def calibration(g, w=200):
+    # stated chance against how often it happened, 10% buckets
+    b = (g["chance"] // 10 * 10 + 5).clip(5, 95)
+    t = g.groupby(b)["outcome"].agg(["mean", "count"])
+    out = [f'<rect x="0" y="0" width="{w}" height="{w}" fill="none" stroke="{LINE}"/>',
+           f'<line x1="0" y1="{w}" x2="{w}" y2="0" stroke="{FAINT}" stroke-dasharray="2 3"/>']
+    for c, r in t.iterrows():
+        out.append(f'<circle cx="{c / 100 * w:.1f}" cy="{w - r["mean"] * w:.1f}" r="{3 + min(r["count"], 20) / 4:.1f}" '
+                   f'fill="{MARK}" fill-opacity="0.8"/>')
+    return f'<svg width="{w}" height="{w}" viewBox="0 0 {w} {w}">{"".join(out)}</svg>'
+
+
+def calls_html(asof):
+    if not CALLS.exists():
+        return '<h2>Calls</h2><p class="sub2">No calls yet.</p>'
+    calls = pd.read_csv(CALLS)
+    graded = pd.read_csv(GRADED) if GRADED.exists() else pd.DataFrame(columns=["id"])
+    open_ = calls[~calls.id.isin(graded["id"])]
+    parts = []
+    if len(open_):
+        rows = "".join(f'<tr><td class="name">{html.escape(r.market)}</td><td>{html.escape(r.question.lower())}</td>'
+                       f'<td class="num">{r.chance:.0f}%</td><td class="sub2">{when(r.made_at)}</td></tr>'
+                       for r in open_.itertuples())
+        parts.append(f'<div><table class="small"><tr><th>Open</th><th></th><th>Chance</th><th>Made</th></tr>'
+                     f'{rows}</table></div>')
+    if len(graded):
+        g = graded
+        hits = ((g.chance > 50) & (g.outcome == 1)) | ((g.chance < 50) & (g.outcome == 0))
+        week = g[pd.to_datetime(g["end"]) > asof - pd.Timedelta(days=7)]
+        rows = ""
+        for r in week.itertuples():
+            res = "yes" if r.outcome else "no"
+            late = " *" if r.late in (True, "True") else ""
+            rows += (f'<tr><td class="name">{html.escape(r.market)}</td><td>{html.escape(r.question.lower())}</td>'
+                     f'<td class="num">{r.chance:.0f}%</td><td>{res}{late}</td><td class="num">{r.brier:.2f}</td></tr>')
+        lastweek = (f'<table class="small"><tr><th>Graded this week</th><th></th><th>Chance</th><th>Happened</th>'
+                    f'<th>Brier</th></tr>{rows}</table>') if rows else ""
+        cal = (f'<div><p class="lab">Chance against how often</p>{calibration(g)}</div>' if len(g) >= 10 else "")
+        parts.append(f'<div><p class="lab">{len(g)} graded, {int(hits.sum())} on the right side of 50%</p>'
+                     f'{brier_bars(g)}{lastweek}</div>{cal}')
+    return f'<h2>Calls</h2><div class="row">{"".join(parts)}</div>'
 
 
 CSS = f"""
@@ -398,6 +492,8 @@ table.grid th {{ padding: 6px 10px; }}
 .row {{ display: flex; flex-wrap: wrap; gap: 16px 48px; }}
 .panels {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 22px 32px; }}
 .lab {{ color: {GREY}; margin: 0 0 2px; }}
+.read {{ font-size: 17px; max-width: 760px; margin: 0 0 4px; }}
+.read.small {{ font-size: 14px; max-width: 420px; }}
 .panel .sub {{ white-space: normal; }}
 .sub2 {{ color: {GREY}; font-size: 12px; }}
 table.ties, table.small {{ min-width: 0; }}
@@ -426,18 +522,21 @@ def main():
     body = f"""<h1>Market hub</h1>
 <p class="asof">Work in progress. Data as of {asof:%a} {asof.day} {asof:%b %Y} close.
 <a href="{REPO}/blob/main/RULES.md">Rules</a></p>
+{bottom_html()}
 {risk_html()}
 {regime_html(mac)}
 {state_html(states)}
 {moves_html(cards)}
 {priced_html(mac, asof)}
 {events_html(asof)}
+{calls_html(asof)}
 <footer>Risk trends: eight markets, each turned so up means risk-on (dollar flipped, yields follow their link
 to equities). Market state uses finished bars only. Typical move is the median move of that length over the past
 year; bold when bigger than 80% of them. Vol is a year's worth, yields in basis points. The strip is its percentile
 over the past year. Regime: growth and inflation, each as how much it sped up against its own history.
 Prices from Yahoo Finance. Rates, inflation, credit, conditions and liquidity from FRED. Event days from
-the Federal Reserve and the Bureau of Labor Statistics.</footer>"""
+the Federal Reserve and the Bureau of Labor Statistics. Calls: 5 trading days from the last close before
+the call; * made while the US market was open.</footer>"""
     DOCS.mkdir(exist_ok=True)
     (DOCS / "index.html").write_text(page("Market hub", body), encoding="utf-8")
     print("page for", f.stem)

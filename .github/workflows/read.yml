@@ -1,0 +1,44 @@
+# saves a daily read from an issue opened by the owner, then rebuilds the page
+name: read
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: journal
+  cancel-in-progress: false
+
+jobs:
+  save:
+    if: github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy
+      - name: Save the read
+        run: python calls.py save "$GITHUB_EVENT_PATH" | tee "$RUNNER_TEMP/saved.txt"
+      - name: Commit
+        run: |
+          git config user.name jacobazu
+          git config user.email jacobqazizada12@gmail.com
+          git add journal
+          git diff --cached --quiet || git commit -m read
+          git pull --rebase && git push
+      - name: Answer, close, rebuild the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/saved.txt"
+          gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY"
+          gh workflow run daily.yml --repo "$GITHUB_REPOSITORY"

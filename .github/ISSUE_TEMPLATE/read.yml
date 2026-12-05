@@ -1,0 +1,125 @@
+name: Daily read
+description: The bottom line, event risk and up to three calls, saved with the time this issue is opened
+title: Read
+labels: [read]
+body:
+  - type: textarea
+    id: bottom
+    attributes:
+      label: Bottom line
+      description: Two lines on the regime and the one thing that matters today.
+    validations:
+      required: true
+  - type: textarea
+    id: events
+    attributes:
+      label: Event risk
+      description: What is on the calendar and what would surprise.
+  - type: dropdown
+    id: m1
+    attributes:
+      label: Call 1, market
+      options:
+        - "S&P 500"
+        - "Nasdaq 100"
+        - "VIX"
+        - "Global equities"
+        - "Emerging markets"
+        - "High yield"
+        - "Crude oil"
+        - "Gold"
+        - "US 10 year yield"
+        - "Treasuries"
+        - "Global bonds"
+        - "Dollar"
+        - "EURUSD"
+        - "AUDJPY"
+  - type: dropdown
+    id: q1
+    attributes:
+      label: Call 1, question
+      options:
+        - Higher in 5 trading days
+        - Lower in 5 trading days
+        - Bigger 5 day move than usual
+  - type: input
+    id: p1
+    attributes:
+      label: Call 1, chance in %
+      placeholder: "60"
+  - type: input
+    id: w1
+    attributes:
+      label: Call 1, why
+  - type: dropdown
+    id: m2
+    attributes:
+      label: Call 2, market
+      options:
+        - "S&P 500"
+        - "Nasdaq 100"
+        - "VIX"
+        - "Global equities"
+        - "Emerging markets"
+        - "High yield"
+        - "Crude oil"
+        - "Gold"
+        - "US 10 year yield"
+        - "Treasuries"
+        - "Global bonds"
+        - "Dollar"
+        - "EURUSD"
+        - "AUDJPY"
+  - type: dropdown
+    id: q2
+    attributes:
+      label: Call 2, question
+      options:
+        - Higher in 5 trading days
+        - Lower in 5 trading days
+        - Bigger 5 day move than usual
+  - type: input
+    id: p2
+    attributes:
+      label: Call 2, chance in %
+      placeholder: "60"
+  - type: input
+    id: w2
+    attributes:
+      label: Call 2, why
+  - type: dropdown
+    id: m3
+    attributes:
+      label: Call 3, market
+      options:
+        - "S&P 500"
+        - "Nasdaq 100"
+        - "VIX"
+        - "Global equities"
+        - "Emerging markets"
+        - "High yield"
+        - "Crude oil"
+        - "Gold"
+        - "US 10 year yield"
+        - "Treasuries"
+        - "Global bonds"
+        - "Dollar"
+        - "EURUSD"
+        - "AUDJPY"
+  - type: dropdown
+    id: q3
+    attributes:
+      label: Call 3, question
+      options:
+        - Higher in 5 trading days
+        - Lower in 5 trading days
+        - Bigger 5 day move than usual
+  - type: input
+    id: p3
+    attributes:
+      label: Call 3, chance in %
+      placeholder: "60"
+  - type: input
+    id: w3
+    attributes:
+      label: Call 3, why

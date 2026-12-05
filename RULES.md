@@ -76,3 +76,19 @@ deflation (both down).
   inflation the 63 day change in the 10 year breakeven, each divided by its spread over the past 3 years.
 
 Each day's numbers are saved in `results/macro/` and not changed afterwards.
+
+# Call rules
+
+## 5 Dec 2026
+
+- A call comes from the daily read form (a GitHub issue opened by the owner) and is saved with the time the issue
+  was opened. Saved reads and calls are only ever added to.
+- Each call: one market, one of three questions, a chance from 1 to 99%.
+- Start: the last close before the call (16:00 New York). End: the close 5 trading days later in that market.
+- Higher, lower: the end close above, below the start close. Bigger 5 day move than usual: the 5 day move larger
+  than the median 5 day move over the 252 days up to the start.
+- A call made while the US market is open (9:30 to 16:00 New York on a trading day) is marked.
+- Score: Brier score, (chance - outcome) squared, lower is better. Next to three others: a coin flip (50%), the base
+  rate (how often the answer was yes over the past year) and after a week like this (how often it was yes over the
+  past 3 years when the 5 days before the start pointed the same way). They only use outcomes known at the start.
+- Each call is graded once, when its end close exists, into `results/calls/graded.csv`.

@@ -16,8 +16,11 @@ Page: https://jacobazu.github.io/market-hub/
   the Treasury account and reverse repo), and how stocks move with bonds and with the dollar.
 - Event risk: Fed decisions, CPI and jobs reports in the next two weeks with each market's usual move on that kind
   of day (median over the past 3 years), and recent event days with the move against the usual one.
+- Bottom line and calls: a short written read each morning with up to three calls (higher, lower, or a bigger move
+  than usual over 5 trading days, with a chance). Graded by Brier score next to a coin flip, the base rate and
+  what usually follows a week like the last one.
 
-Rules for the labels, the risk numbers and the regime: [RULES.md](RULES.md). Each day's numbers are saved in
+Rules for the labels, the risk numbers, the regime and the calls: [RULES.md](RULES.md). Each day's numbers are saved in
 `results/` and not changed afterwards. Prices from Yahoo Finance, rates and the rest from FRED, event days from the
 Federal Reserve and the Bureau of Labor Statistics. All markets close at the US close: funds stand in for currency
 rates and front futures.

@@ -35,6 +35,7 @@ jobs:
       - run: python risk.py
       - run: python macro.py
       - run: python events.py
+      - run: python calls.py grade
       - name: Save data and results
         run: |
           git config user.name jacobazu
