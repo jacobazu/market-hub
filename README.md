@@ -19,6 +19,8 @@ Page: https://jacobazu.github.io/market-hub/
 - Bottom line and calls: a short written read each morning with up to three calls (higher, lower, or a bigger move
   than usual over 5 trading days, with a chance). Graded by Brier score next to a coin flip, the base rate and
   what usually follows a week like the last one.
+- Label backtest (own page): what followed each market state label since 2000, the move and the volatility after,
+  per market.
 
 Rules for the labels, the risk numbers, the regime and the calls: [RULES.md](RULES.md). Each day's numbers are saved in
 `results/` and not changed afterwards. Prices from Yahoo Finance, rates and the rest from FRED, event days from the

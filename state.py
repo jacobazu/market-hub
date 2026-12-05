@@ -73,14 +73,15 @@ def direction(x):
     return out
 
 
-def run(x):
-    # walks the bars, returns the state on the last one
+def run(x, path=False):
+    # walks the bars, returns the state on the last one, or on every bar with path=True
     rb, tb = x.range_bar.values, x.trend_bar.values
     c, h, l, atr = x.c.values, x.h.values, x.l.values, x.atr.values
     adx, er, chop, sma20 = x.adx.values, x.er.values, x.chop.values, x.sma20.values
     s = {"state": "transition", "start": 0, "dir": 0, "why": "", "rev": False}
     nrange = ntrend = nweak = nagainst = nout = 0
     last_tb = 0
+    hist = []
     for i in range(len(c)):
         nrange = nrange + 1 if rb[i] else 0
         nout = 0 if rb[i] else nout + 1
@@ -129,6 +130,10 @@ def run(x):
                 go("trend", dir=int(tb[i]))
         if s["state"] != "trend":
             nweak = nagainst = 0
+        if path:
+            hist.append((s["state"], s["dir"]))
+    if path:
+        return pd.DataFrame(hist, index=x.index, columns=["state", "dir"])
     i = len(c) - 1
     out = {"state": s["state"], "dir": s["dir"], "since": x.index[s["start"]].date(), "bars": i - s["start"] + 1,
            "sub": "", "reversed": s["rev"], "strength": np.nan}

@@ -1,0 +1,40 @@
+# label test, rules in RULES.md. runs when the labels or the test change, saves results, rebuilds the page
+name: backtest
+
+on:
+  push:
+    branches: [main]
+    paths: ["backtest.py", "state.py", ".github/workflows/backtest.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: pytest
+      - run: python backtest.py
+      - name: Save results
+        run: |
+          git config user.name jacobazu
+          git config user.email jacobqazizada12@gmail.com
+          git add results/backtest
+          git diff --cached --quiet || git commit -m backtest
+          git pull --rebase && git push
+      - name: Rebuild the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run daily.yml --repo "$GITHUB_REPOSITORY"

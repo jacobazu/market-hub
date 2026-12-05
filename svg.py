@@ -89,3 +89,22 @@ def quad(trail, w=220):
     g, i = trail.iloc[-1]
     out.append(f'<circle cx="{cx(g):.1f}" cy="{cy(i):.1f}" r="5" fill="{MARK}"/>')
     return f'<svg width="{w}" height="{w}" viewBox="0 0 {w} {w}">{"".join(out)}</svg>'
+
+
+def dots(vals, avg, lo, hi, mid, w=150):
+    # one dot per market, line at `mid`, tick at the average
+    out = [f'<rect x="0" y="9" width="{w}" height="2" fill="{LINE}"/>',
+           f'<line x1="{scale(mid, lo, hi, w):.1f}" x2="{scale(mid, lo, hi, w):.1f}" y1="2" y2="18" stroke="{FAINT}"/>']
+    for v in vals:
+        out.append(f'<circle cx="{scale(v, lo, hi, w):.1f}" cy="10" r="3" fill="{GREY}" fill-opacity="0.55"/>')
+    out.append(f'<rect x="{scale(avg, lo, hi, w) - 1.5:.1f}" y="1" width="3" height="18" fill="{MARK}"/>')
+    return f'<svg width="{w}" height="20" viewBox="0 0 {w} 20">{"".join(out)}</svg>'
+
+
+def shares(parts, colors, w=420):
+    # one bar split by share
+    out, x = [], 0.0
+    for (lab, v), col in zip(parts, colors):
+        out.append(f'<rect x="{x:.1f}" y="0" width="{v * w:.1f}" height="14" fill="{col}"/>')
+        x += v * w
+    return f'<svg width="{w}" height="14" viewBox="0 0 {w} 14">{"".join(out)}</svg>'

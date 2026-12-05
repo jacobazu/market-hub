@@ -92,3 +92,18 @@ Each day's numbers are saved in `results/macro/` and not changed afterwards.
   rate (how often the answer was yes over the past year) and after a week like this (how often it was yes over the
   past 3 years when the 5 days before the start pointed the same way). They only use outcomes known at the start.
 - Each call is graded once, when its end close exists, into `results/calls/graded.csv`.
+
+# Label test rules
+
+## 5 Dec 2026
+
+- Every finished bar since the data starts gets the labels the market state rules show, worked out bar by bar
+  from the bars up to it.
+- After each bar: the move over the next 1, 5 and 20 days on daily bars, 1, 4 and 13 weeks on weekly bars,
+  1, 3 and 12 months on monthly bars, divided by the volatility of the bar moves before it (60 days, 52 weeks,
+  36 months) times the square root of the bars ahead. Moves are returns, basis points for the 10 year yield.
+- Volatility after: the volatility of the bar moves over the longest of these, divided by the volatility before.
+- Per market and label: the share of bars, the average stay in bars, the average of each number above, and the
+  same over all bars of that market. Then the average over the 14 markets, each market counting once, and how many
+  markets lie on the same side of their all-bars number as that average.
+- Results in `results/backtest/`.

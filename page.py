@@ -11,7 +11,9 @@ from macro import OUT as MACROS, macro_regime, market_regime, series as macro_se
 from markets import MARKETS, NAME_KIND, NAME_TICKER, NAME_WHAT
 from risk import OUT as RISKS, WIN, alignment, moves, signs
 from state import OUT as STATES
-from svg import DOWN, FAINT, GREY, INK, LINE, MARK, SOFT_DOWN, SOFT_UP, UP, lines, quad, scale, spark, strip
+from backtest import OUT as BACKTEST
+from svg import (DOWN, FAINT, GREY, INK, LINE, MARK, SOFT_DOWN, SOFT_UP, UP, dots, lines, quad, scale, shares,
+                 spark, strip)
 
 HERE = Path(__file__).parent
 DOCS = HERE / "docs"
@@ -468,6 +470,68 @@ def calls_html(asof):
     return f'<h2>Calls</h2><div class="row">{"".join(parts)}</div>'
 
 
+# label backtest page
+
+TYPE_ORDER = ["Trend up", "Breakout up", "Range", "Transition", "Breakout down", "Trend down"]
+TYPE_COLOR = {"Trend up": SOFT_UP, "Breakout up": "#e7e0f2", "Range": "#dde7f3", "Transition": LINE,
+              "Breakout down": "#e7e0f2", "Trend down": SOFT_DOWN}
+DIR_ORDER = ["Bullish", "Neutral", "Bearish"]
+FRAME_NAME = {"day": ("Daily bars", "days"), "week": ("Weekly bars", "weeks"), "month": ("Monthly bars", "months")}
+
+
+def backtest_block(frame, labelset, order, bm, sm):
+    s = sm[(sm.frame == frame) & (sm.labelset == labelset)].set_index("label")
+    b = bm[(bm.frame == frame) & (bm.labelset == labelset) & (bm.n >= 10)]
+    if s.empty:
+        return ""
+    unit = FRAME_NAME[frame][1]
+    hs = [int(s[f"h_{k}"].iloc[0]) for k in (1, 2, 3)]
+    head = "".join(f"<th>Next {h} {unit if h > 1 else unit[:-1]}</th>" for h in hs)
+    rows = ""
+    for lab in [x for x in order if x in s.index]:
+        r, g = s.loc[lab], b[b.label == lab]
+        cells = ""
+        for k in (1, 2, 3):
+            d = g[f"next_{k}"] - g[f"all_next_{k}"]
+            cells += (f'<td>{dots(d, r[f"next_{k}"], -0.4, 0.4, 0)}'
+                      f'<span class="sub">{r[f"next_{k}"]:+.2f}, {int(r[f"next_{k}_agree"])} of {int(r.markets)}</span></td>')
+        v = g["vol"] / g["all_vol"]
+        cells += (f'<td>{dots(v, r["vol"], 0.6, 1.4, 1)}'
+                  f'<span class="sub">{r["vol"]:.2f}x, {int(r["vol_agree"])} of {int(r.markets)}</span></td>')
+        rows += (f'<tr><td class="name">{lab}<span class="sub">{r.share * 100:.0f}% of the time, '
+                 f'stays {r.stay:.0f} {unit}</span></td>{cells}</tr>')
+    return (f'<table class="small"><tr><th></th>{head}<th>Volatility after</th></tr>{rows}</table>')
+
+
+def backtest_html():
+    f = BACKTEST / "summary.csv"
+    if not f.exists():
+        return None
+    sm, bm = pd.read_csv(f), pd.read_csv(BACKTEST / "by_market.csv")
+    first, last = pd.Timestamp(bm["first"].min()), pd.Timestamp(bm["last"].max())
+    parts = []
+    for frame in ("day", "week", "month"):
+        st = sm[(sm.frame == frame) & (sm.labelset == "type")].set_index("label")
+        mix = [(lab, st.loc[lab, "share"]) for lab in TYPE_ORDER if lab in st.index]
+        tot = sum(v for _, v in mix)
+        legend = ", ".join(f"{lab.lower()} {v / tot * 100:.0f}%" for lab, v in mix)
+        parts.append(f"""<h2>{FRAME_NAME[frame][0]}</h2>
+<p class="lab">Time in each type</p>{shares([(l, v / tot) for l, v in mix], [TYPE_COLOR[l] for l, _ in mix])}
+<span class="sub">{legend}</span>
+<p class="lab" style="margin-top:14px">Market type</p>
+<div class="wrap">{backtest_block(frame, "type", TYPE_ORDER, bm, sm)}</div>
+<p class="lab" style="margin-top:14px">Direction</p>
+<div class="wrap">{backtest_block(frame, "direction", DIR_ORDER, bm, sm)}</div>""")
+    return f"""<h1>Label backtest</h1>
+<p class="asof">Work in progress. The market state labels on every bar from {first:%b %Y} to {last:%b %Y}, worked out
+bar by bar from the bars up to it. <a href="index.html">Market hub</a> <a href="{REPO}/blob/main/RULES.md">Rules</a></p>
+<p class="sub2">Next: the move after the label in units of that market's own volatility, minus the same over all bars.
+Volatility after: against before, over all bars. One dot per market, the red tick is the average.
+The count is how many markets lie on the same side as the average.</p>
+{"".join(parts)}
+<footer>Prices from Yahoo Finance. Rules in RULES.md.</footer>"""
+
+
 CSS = f"""
 body {{ margin: 0; color: {INK}; font: 14px/1.5 {FONT}; background: #fff; }}
 main {{ padding: 20px 24px 40px; max-width: 1400px; }}
@@ -519,9 +583,11 @@ def main():
     asof = pd.Timestamp(f.stem)
     states = latest(STATES)
     mac = latest(MACROS)
+    bt = backtest_html()
+    bt_link = '<a href="backtest.html">Label backtest</a>' if bt else ""
     body = f"""<h1>Market hub</h1>
 <p class="asof">Work in progress. Data as of {asof:%a} {asof.day} {asof:%b %Y} close.
-<a href="{REPO}/blob/main/RULES.md">Rules</a></p>
+<a href="{REPO}/blob/main/RULES.md">Rules</a> {bt_link}</p>
 {bottom_html()}
 {risk_html()}
 {regime_html(mac)}
@@ -539,6 +605,8 @@ the Federal Reserve and the Bureau of Labor Statistics. Calls: 5 trading days fr
 the call; * made while the US market was open.</footer>"""
     DOCS.mkdir(exist_ok=True)
     (DOCS / "index.html").write_text(page("Market hub", body), encoding="utf-8")
+    if bt:
+        (DOCS / "backtest.html").write_text(page("Label backtest", bt), encoding="utf-8")
     print("page for", f.stem)
 
 
