@@ -21,10 +21,23 @@ MARKETS = [
 IMPLIED = {"^GSPC": "^VIX", "^NDX": "^VXN", "CL=F": "^OVX", "GC=F": "^GVZ"}
 
 # pulled but not shown as rows
-EXTRA = ["^VIX3M", "^VXN", "^OVX", "^GVZ"]
+EXTRA = ["^VIX3M", "^VXN", "^OVX", "^GVZ", "DBC", "6A=F", "6J=F"]
 
 START = "2000-01-01"
 
 
 def fname(ticker):
     return ticker.replace("^", "").replace("=", "_").replace(".", "_") + ".csv"
+
+
+# risk group: name, ticker, sign (+1 rises when risk is on). yields get their sign from their link to equities
+RISK = [
+    ("US equities", "^GSPC", 1),
+    ("Global equities", "VEU", 1),
+    ("Emerging markets", "EEM", 1),
+    ("High yield", "HYG", 1),
+    ("Carry trade", "6A=F/6J=F", 1),  # CME futures: yahoo's AUDJPY=X day is a day late on US closes
+    ("Commodities", "DBC", 1),
+    ("Dollar", "DX-Y.NYB", -1),
+    ("Yields", "^TNX", 0),
+]

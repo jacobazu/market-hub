@@ -34,3 +34,24 @@ up or down agreeing with +DI against -DI.
 - Every state but breakout lasts at least 3 bars.
 
 Each day's labels are saved in `results/states/` and not changed afterwards.
+
+# Risk trends rules
+
+## 5 Dec 2026
+
+Eight markets: US equities, global equities, emerging markets, high yield, carry trade (CME Australian dollar
+future over yen future),
+commodities (DBC), dollar, 10 year yield. Daily moves on days all eight have a close: returns, yield change in bp.
+
+- Sign: +1 for the first six, -1 for the dollar. Yields take the sign of their 60 day correlation with US equities.
+- Alignment: average correlation over all pairs of signed moves, last 60 days. Shown with its percentile among
+  the past 252 days. Mixed below 0.3, aligned from 0.3, one trade from 0.6.
+- Each market: 60 day correlation of its signed move with the average signed move of the other seven,
+  each divided by its 60 day volatility first.
+  Aligned from 0.6, partly aligned from 0.3, else decoupled.
+- Direction: each signed move over 1, 5 and 20 days divided by its 60 day daily volatility (days before) times
+  the square root of the days, capped at 3 either way, averaged over the eight. Risk-on from 0.5, risk-off from -0.5.
+- Stress: Mahalanobis distance of today's signed moves from the past 252 days (their mean and covariance),
+  shown as its percentile among the past 252 days.
+
+Each day's numbers are saved in `results/risk/` and not changed afterwards.

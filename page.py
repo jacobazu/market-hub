@@ -6,6 +6,7 @@ import pandas as pd
 
 from cards import OUT as CARDS, load
 from markets import MARKETS
+from risk import OUT as RISKS, WIN, alignment, moves, signs
 from state import OUT as STATES
 
 HERE = Path(__file__).parent
@@ -125,6 +126,85 @@ def grid(states):
     return "\n".join(out)
 
 
+def dir_word(z):
+    return "risk-on" if z >= 0.5 else "risk-off" if z <= -0.5 else "neutral"
+
+
+def tie_word(c):
+    return "aligned" if c >= 0.6 else "partly aligned" if c >= 0.3 else "decoupled"
+
+
+def scale(v, lo, hi, w):
+    return (min(max(v, lo), hi) - lo) / (hi - lo) * w
+
+
+def line(al, w=420, h=90):
+    al = al.iloc[-252:]
+    pts = " ".join(f"{i * w / (len(al) - 1):.1f},{h - scale(v, 0, 0.8, h):.1f}" for i, v in enumerate(al))
+    grid = "".join(f'<line x1="0" x2="{w}" y1="{h - scale(g, 0, 0.8, h):.1f}" y2="{h - scale(g, 0, 0.8, h):.1f}" '
+                   f'stroke="{LINE}"/><text x="{w + 4}" y="{h - scale(g, 0, 0.8, h) + 4:.1f}" font-size="10" '
+                   f'fill="{GREY}">{g}</text>' for g in (0.3, 0.6))
+    return (f'<svg width="{w + 24}" height="{h + 4}" viewBox="0 0 {w + 24} {h + 4}">{grid}'
+            f'<polyline points="{pts}" fill="none" stroke="{INK}" stroke-width="1.3"/>'
+            f'<circle cx="{w:.1f}" cy="{h - scale(al.iloc[-1], 0, 0.8, h):.1f}" r="3" fill="{MARK}"/></svg>')
+
+
+def dir_strip(g, w=300):
+    # -2 to +2, one tick per horizon
+    ticks = ""
+    for k, lab, col in (("dir_20d", "20 days", GREY), ("dir_5d", "5 days", INK), ("dir_1d", "1 day", MARK)):
+        x = scale(g[k], -2, 2, w)
+        ticks += f'<rect x="{x - 1.5:.1f}" y="4" width="3" height="16" fill="{col}"/>'
+    return (f'<svg width="{w}" height="24" viewBox="0 0 {w} 24">'
+            f'<rect x="0" y="10" width="{w / 2}" height="4" fill="#f6dcd6"/>'
+            f'<rect x="{w / 2}" y="10" width="{w / 2}" height="4" fill="#dcefe2"/>'
+            f'<line x1="{w / 2}" x2="{w / 2}" y1="6" y2="18" stroke="{GREY}"/>{ticks}</svg>')
+
+
+def tie_bar(c, w=160):
+    x0, x = w / 2, scale(c, -1, 1, w)
+    col = UP if c >= 0.6 else "#8fb79c" if c >= 0.3 else GREY
+    return (f'<svg width="{w}" height="12" viewBox="0 0 {w} 12"><rect x="0" y="5" width="{w}" height="2" fill="{LINE}"/>'
+            f'<rect x="{min(x0, x):.1f}" y="2" width="{abs(x - x0):.1f}" height="8" fill="{col}"/>'
+            f'<line x1="{x0}" x2="{x0}" y1="0" y2="12" stroke="{GREY}"/></svg>')
+
+
+def risk_html():
+    r = pd.read_csv(sorted(RISKS.glob("*.csv"))[-1])
+    g = r.iloc[0]
+    m = moves()
+    al = alignment((m * signs(m)).iloc[WIN:])
+    a = g["alignment"]
+    word = "one trade" if a >= 0.6 else "aligned" if a >= 0.3 else "mixed"
+    rows = ""
+    for _, x in r.iloc[1:].iterrows():
+        z = x["z_5d"]
+        col = UP if z > 0 else DOWN
+        sign = " (sign flipped)" if x["sign"] < 0 else ""
+        rows += (f'<tr><td class="name">{html.escape(x["market"])}<span class="sub">{sign}</span></td>'
+                 f'<td>{tie_bar(x["with_rest"])}</td><td class="num">{x["with_rest"]:+.2f}</td>'
+                 f'<td class="sub2">{tie_word(x["with_rest"])}</td>'
+                 f'<td class="num" style="color:{col}">{z:+.1f}</td></tr>')
+    return f"""<h2>Risk trends</h2>
+<div class="risk">
+<div><p class="lab">Alignment, 60 days</p>
+<span class="big">{a:.2f} <span class="vw">{word}, percentile {g["alignment_p"]:.0f} of the past year</span></span>
+{line(al)}
+<span class="sub">Average correlation of all pairs over the past year. 20 days: {g["alignment_20"]:.2f}</span></div>
+<div><p class="lab">Direction</p>
+<span class="big">{dir_word(g["dir_5d"]).capitalize()} <span class="vw">5 days {g["dir_5d"]:+.2f}</span></span>
+{dir_strip(g)}
+<span class="sub">risk-off at left, risk-on at right</span>
+<span class="sub">1 day {g["dir_1d"]:+.2f} ({dir_word(g["dir_1d"])}), 20 days {g["dir_20d"]:+.2f} ({dir_word(g["dir_20d"])})</span>
+<p class="lab" style="margin-top:16px">Stress</p>
+<span class="big">{g["stress_p"]:.0f} <span class="vw">percentile of the past year</span></span>{strip(g["stress_p"], 300)}
+<span class="sub">how unusual today's moves are together</span></div>
+<div><p class="lab">The group, one by one</p>
+<table class="ties"><tr><th>Market</th><th colspan="2">With the rest, 60 days</th><th></th><th>5 days, in vol</th></tr>
+{rows}</table></div>
+</div>"""
+
+
 def main():
     f = sorted(CARDS.glob("*.csv"))[-1]
     cards = pd.read_csv(f)
@@ -155,10 +235,17 @@ table.grid td {{ padding: 8px 10px; border: 2px solid #fff; border-bottom: 1px s
 table.grid th {{ padding: 6px 10px; }}
 .st {{ display: block; }}
 .tr .st {{ color: {GREY}; font-style: italic; }}
+.risk {{ display: flex; flex-wrap: wrap; gap: 16px 48px; }}
+.lab {{ color: {GREY}; margin: 0 0 2px; }}
+.sub2 {{ color: {GREY}; font-size: 12px; }}
+table.ties {{ min-width: 0; }}
+table.ties td {{ padding: 4px 10px 4px 0; vertical-align: middle; }}
+table.ties th {{ padding: 4px 10px 4px 0; }}
 footer {{ color: {GREY}; font-size: 12px; margin-top: 18px; max-width: 760px; }}
 </style></head><body><main>
 <h1>Market hub</h1>
 <p class="asof">Work in progress. Data as of {asof:%a} {asof.day} {asof:%b %Y} close.</p>
+{risk_html()}
 <h2>Market state</h2>
 <div class="wrap"><table class="grid">
 <tr><th></th><th colspan="3">Direction</th><th colspan="3">Market type</th></tr>
@@ -173,7 +260,8 @@ footer {{ color: {GREY}; font-size: 12px; margin-top: 18px; max-width: 760px; }}
 <th>From 1 year high</th><th>Implied minus<br>realized vol</th></tr>
 {rows}
 </table></div>
-<footer>Market state uses finished bars only, rules in
+<footer>Risk trends: eight markets, each turned so up means risk-on (dollar flipped, yields follow their link
+to equities), rules in RULES.md. Market state uses finished bars only, rules in
 <a href="https://github.com/jacobazu/market-hub/blob/main/RULES.md">RULES.md</a>.
 Typical move is the median move of that length over the past year; bold when bigger than 80% of them.
 Vol is a year's worth, yields in basis points. The strip is its percentile over the past year.
