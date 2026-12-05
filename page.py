@@ -6,6 +6,7 @@ import pandas as pd
 
 from cards import OUT as CARDS, load
 from markets import MARKETS
+from state import OUT as STATES
 
 HERE = Path(__file__).parent
 DOCS = HERE / "docs"
@@ -85,11 +86,51 @@ def row_html(row):
 </tr>"""
 
 
+CELL = {"up": "#dcefe2", "down": "#f6dcd6", "range": "#dde7f3", "breakout": "#e7e0f2", "transition": "#ffffff"}
+PLURAL = {"day": "days", "week": "weeks", "month": "months"}
+
+
+def state_cell(r):
+    st, d = r["state"], int(r["dir"])
+    n = int(r["bars"])
+    unit = r["frame"] if n == 1 else PLURAL[r["frame"]]
+    way = " up" if d > 0 else " down" if d < 0 else ""
+    bits = []
+    if st == "trend":
+        bits.append(f"strength {int(r['strength'])}")
+    if isinstance(r["sub"], str) and r["sub"]:
+        bits.append(r["sub"])
+    if r["reversed"] in (True, "True"):
+        bits.append("reversed")
+    bits.append(f"{n} {unit}")
+    bg = CELL["up" if st == "trend" and d > 0 else "down" if st == "trend" else st]
+    cls = ' class="tr"' if st == "transition" else ""
+    return (f'<td style="background:{bg}"{cls}><span class="st">{st.capitalize()}{way}</span>'
+            f'<span class="sub">{", ".join(bits)}</span></td>')
+
+
+def dir_cell(d):
+    col = UP if d == "bullish" else DOWN if d == "bearish" else GREY
+    return f'<td style="color:{col}">{d.capitalize()}</td>'
+
+
+def grid(states):
+    out = []
+    for name, t, what, _ in MARKETS:
+        m = states[states.ticker == t].set_index("frame")
+        out.append(f'<tr><td class="name">{html.escape(name)}<span class="sub">{html.escape(what)}</span></td>'
+                   + "".join(dir_cell(m.loc[f, "direction"]) for f in ("day", "week", "month"))
+                   + "".join(state_cell({**m.loc[f].to_dict(), "frame": f}) for f in ("day", "week", "month"))
+                   + "</tr>")
+    return "\n".join(out)
+
+
 def main():
     f = sorted(CARDS.glob("*.csv"))[-1]
     cards = pd.read_csv(f)
     asof = pd.Timestamp(f.stem)
     rows = "\n".join(row_html(r) for _, r in cards.iterrows())
+    states = pd.read_csv(sorted(STATES.glob("*.csv"))[-1])
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -108,17 +149,33 @@ td {{ padding: 10px 12px 10px 0; border-bottom: 1px solid {LINE}; vertical-align
 .sub {{ display: block; white-space: nowrap; color: {GREY}; font-size: 12px; font-weight: 400; }}
 .vw {{ font-size: 13px; color: {GREY}; }}
 .num {{ font-variant-numeric: tabular-nums; }}
+h2 {{ font-weight: 600; font-size: 18px; margin: 28px 0 6px; }}
+table.grid {{ min-width: 900px; }}
+table.grid td {{ padding: 8px 10px; border: 2px solid #fff; border-bottom: 1px solid {LINE}; }}
+table.grid th {{ padding: 6px 10px; }}
+.st {{ display: block; }}
+.tr .st {{ color: {GREY}; font-style: italic; }}
 footer {{ color: {GREY}; font-size: 12px; margin-top: 18px; max-width: 760px; }}
 </style></head><body><main>
 <h1>Market hub</h1>
 <p class="asof">Work in progress. Data as of {asof:%a} {asof.day} {asof:%b %Y} close.</p>
+<h2>Market state</h2>
+<div class="wrap"><table class="grid">
+<tr><th></th><th colspan="3">Direction</th><th colspan="3">Market type</th></tr>
+<tr><th>Market</th><th>Daily bars</th><th>Weekly bars</th><th>Monthly bars</th>
+<th>Daily bars</th><th>Weekly bars</th><th>Monthly bars</th></tr>
+{grid(states)}
+</table></div>
+<h2>Moves and volatility</h2>
 <div class="wrap"><table>
 <tr><th>Market</th><th>Last 3 months</th><th>1 day</th><th>1 week</th><th>1 month</th>
 <th>Realized vol, 21 days</th><th>Daily swings,<br>week vs month</th><th>From 200 day<br>average, in ATR</th>
 <th>From 1 year high</th><th>Implied minus<br>realized vol</th></tr>
 {rows}
 </table></div>
-<footer>Typical move is the median move of that length over the past year; bold when bigger than 80% of them.
+<footer>Market state uses finished bars only, rules in
+<a href="https://github.com/jacobazu/market-hub/blob/main/RULES.md">RULES.md</a>.
+Typical move is the median move of that length over the past year; bold when bigger than 80% of them.
 Vol is a year's worth, yields in basis points. The strip is its percentile over the past year.
 Prices from Yahoo Finance.</footer>
 </main></body></html>"""
