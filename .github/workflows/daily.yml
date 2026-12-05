@@ -29,15 +29,17 @@ jobs:
       - run: pytest
       - run: python prices.py
       - run: python fred.py
+      - run: python events.py --calendar
       - run: python cards.py
       - run: python state.py
       - run: python risk.py
       - run: python macro.py
+      - run: python events.py
       - name: Save data and results
         run: |
           git config user.name jacobazu
           git config user.email jacobqazizada12@gmail.com
-          git add prices fred results
+          git add prices fred events results
           git diff --cached --quiet || git commit -m prices
           git pull --rebase && git push
       - run: python page.py

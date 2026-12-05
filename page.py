@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 from cards import OUT as CARDS, load
+from events import OUT as EVENTS
 from macro import OUT as MACROS, macro_regime, market_regime, series as macro_series
 from markets import MARKETS, NAME_KIND, NAME_TICKER, NAME_WHAT
 from risk import OUT as RISKS, WIN, alignment, moves, signs
@@ -310,6 +311,69 @@ def priced_html(mac, asof):
     return f'<h2>What is priced</h2>\n<div class="panels">{"".join(panels)}</div>'
 
 
+# event risk
+
+EVENT_NAME = {"FOMC": "Fed decision", "CPI": "CPI", "Jobs": "Jobs report"}
+EVENT_MARKETS = ["S&P 500", "Nasdaq 100", "US 10 year yield", "Treasuries", "Dollar", "Gold"]
+
+
+def ev_move(v, name):
+    return f"{v:.1f} bp" if NAME_KIND[name] == "yield" else f"{v * 100:.2f}%"
+
+
+def size_bar(actual, usual, w=90):
+    # how big the move was next to the usual one on that kind of day, tick at usual
+    x = scale(abs(actual) / usual, 0, 3, w) if usual else 0
+    return (f'<svg width="{w}" height="12" viewBox="0 0 {w} 12"><rect x="0" y="5" width="{w}" height="2" fill="{LINE}"/>'
+            f'<rect x="0" y="2" width="{x:.1f}" height="8" fill="{UP if actual > 0 else DOWN}"/>'
+            f'<line x1="{w / 3:.1f}" x2="{w / 3:.1f}" y1="0" y2="12" stroke="{INK}"/></svg>')
+
+
+def events_html(asof):
+    files = sorted(EVENTS.glob("20*.csv"))
+    if not files:
+        return ""
+    snap = pd.read_csv(files[-1])
+    nxt = snap[snap.kind == "next"]
+    head = "".join(f"<th>{n}</th>" for n in EVENT_MARKETS)
+    rows = ""
+    for (d, e), g in nxt.groupby(["event_date", "event"], sort=True):
+        g = g.set_index("market")
+        cells = "".join(
+            f'<td>{ev_move(g.loc[n, "usual_event"], n)}<span class="sub">{g.loc[n, "usual_event"] / g.loc[n, "usual_day"]:.1f}x a normal day</span></td>'
+            if n in g.index else "<td></td>" for n in EVENT_MARKETS)
+        rows += f'<tr><td class="name">{pd.Timestamp(d):%a} {day(d)}<span class="sub">{EVENT_NAME[e]}</span></td>{cells}</tr>'
+    ahead = (f'<table class="small"><tr><th>Next two weeks</th>{head}</tr>{rows}</table>'
+             if rows else '<p class="sub2">Nothing in the next two weeks.</p>')
+    # recent event days: saved on the day, older ones worked out afterwards (star)
+    live = pd.concat([pd.read_csv(f) for f in files])
+    live = live[live.kind == "today"].assign(star="")
+    bf = EVENTS / "backfill.csv"
+    past = pd.concat([pd.read_csv(bf).assign(star="*") if bf.exists() else None, live])
+    past = past[past.market.isin(["S&P 500", "US 10 year yield"])]
+    recent = sorted(past[["event_date", "event"]].drop_duplicates().itertuples(index=False), reverse=True)[:8]
+    rows = ""
+    for d, e in recent:
+        g = past[(past.event_date == d) & (past.event == e)].set_index("market")
+        cells = ""
+        for n in ("S&P 500", "US 10 year yield"):
+            if n not in g.index:
+                cells += "<td></td><td></td>"
+                continue
+            r = g.loc[n]
+            col = UP if r["actual"] > 0 else DOWN
+            sign = "+" if r["actual"] > 0 else ""
+            cells += (f'<td>{size_bar(r["actual"], r["usual_event"])}</td>'
+                      f'<td class="num"><span style="color:{col}">{sign}{ev_move(r["actual"], n)}</span>'
+                      f'<span class="sub">usual {ev_move(r["usual_event"], n)}</span></td>')
+        rows += f'<tr><td>{day(d)} {pd.Timestamp(d).year}{g["star"].iloc[0]}<span class="sub">{EVENT_NAME[e]}</span></td>{cells}</tr>'
+    back = (f'<table class="small"><tr><th>Recent event days</th><th colspan="2">S&amp;P 500</th>'
+            f'<th colspan="2">US 10 year yield</th></tr>{rows}</table>')
+    return f"""<h2>Event risk</h2>
+<div class="row"><div>{ahead}<span class="sub">Usual move: median absolute move on that kind of day over the past 3 years.</span></div>
+<div>{back}<span class="sub">Bar: the move against the usual one on that kind of day (line), up to 3x.</span></div></div>"""
+
+
 CSS = f"""
 body {{ margin: 0; color: {INK}; font: 14px/1.5 {FONT}; background: #fff; }}
 main {{ padding: 20px 24px 40px; max-width: 1400px; }}
@@ -367,11 +431,13 @@ def main():
 {state_html(states)}
 {moves_html(cards)}
 {priced_html(mac, asof)}
+{events_html(asof)}
 <footer>Risk trends: eight markets, each turned so up means risk-on (dollar flipped, yields follow their link
 to equities). Market state uses finished bars only. Typical move is the median move of that length over the past
 year; bold when bigger than 80% of them. Vol is a year's worth, yields in basis points. The strip is its percentile
 over the past year. Regime: growth and inflation, each as how much it sped up against its own history.
-Prices from Yahoo Finance. Rates, inflation, credit, conditions and liquidity from FRED.</footer>"""
+Prices from Yahoo Finance. Rates, inflation, credit, conditions and liquidity from FRED. Event days from
+the Federal Reserve and the Bureau of Labor Statistics.</footer>"""
     DOCS.mkdir(exist_ok=True)
     (DOCS / "index.html").write_text(page("Market hub", body), encoding="utf-8")
     print("page for", f.stem)
