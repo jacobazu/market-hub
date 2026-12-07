@@ -2,7 +2,7 @@
 
 A daily read of 14 markets across equities, bonds, commodities and currencies, made after the US close.
 
-Page: https://jacobazu.github.io/market-hub/
+Page: https://jacobq.dk/market-hub/
 
 - Risk trends: how much eight markets move together (average pair correlation over 60 days), whether the shared
   move is risk-on or risk-off, and how unusual today's moves are together.

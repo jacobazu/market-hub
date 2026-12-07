@@ -17,7 +17,7 @@ from svg import (DOWN, FAINT, GREY, INK, LINE, MARK, SOFT_DOWN, SOFT_UP, UP, dot
 
 HERE = Path(__file__).parent
 DOCS = HERE / "docs"
-REPO = "https://github.com/jacobazu/market-hub"
+REPO = "https://codeberg.org/jacobazu/market-hub"
 FONT = "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
 
 
