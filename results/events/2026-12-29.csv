@@ -1,0 +1,15 @@
+kind,event_date,event,market,actual,usual_event,usual_day,n
+next,2027-01-08,Jobs,S&P 500,,0.008382,0.004894,34
+next,2027-01-08,Jobs,Nasdaq 100,,0.012916,0.007007,34
+next,2027-01-08,Jobs,VIX,,0.061225,0.038979,34
+next,2027-01-08,Jobs,Global equities,,0.007518,0.005357,34
+next,2027-01-08,Jobs,Emerging markets,,0.009387,0.006393,34
+next,2027-01-08,Jobs,High yield,,0.001196,0.001561,34
+next,2027-01-08,Jobs,Crude oil,,0.011567,0.012901,34
+next,2027-01-08,Jobs,Gold,,0.00816,0.007642,34
+next,2027-01-08,Jobs,US 10 year yield,,5.25,3.3,34
+next,2027-01-08,Jobs,Treasuries,,0.006633,0.004959,34
+next,2027-01-08,Jobs,Global bonds,,0.001476,0.00144,34
+next,2027-01-08,Jobs,Dollar,,0.003286,0.002289,34
+next,2027-01-08,Jobs,EURUSD,,0.003631,0.002422,34
+next,2027-01-08,Jobs,AUDJPY,,0.004754,0.003702,34
